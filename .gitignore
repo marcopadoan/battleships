@@ -1,0 +1,12 @@
+# Output di compilazione
+out/
+*.class
+
+# File specifici di IntelliJ (contengono percorsi assoluti della tua macchina,
+# non ha senso condividerli: chi clona il progetto avra' i suoi)
+.idea/
+*.iml
+
+# CSV di stato: vengono generati/riscritti automaticamente dal programma
+# ad ogni avvio e ad ogni colpo sparato, non serve tracciarli.
+data/*_stato.csv
