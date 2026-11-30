@@ -10,19 +10,25 @@ import java.util.Random;
 public class ShipPlacementService {
 
     private static final int[] SHIP_LENGTHS = {5, 4, 4, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1};
+    private static final int MAX_GENERATION_ATTEMPTS = 100;
 
     private final Random random = new Random();
 
     public BattleField generate(int size) {
-        // In rari casi il posizionamento casuale puo' "bloccarsi" (nessuno
-        // spazio libero rimasto per una nave grande): se succede, si riparte
-        // da zero invece di lasciare il campo a meta'.
-        while (true) {
+        if (size < 5) {
+            throw new IllegalArgumentException("Board size must be at least 5.");
+        }
+
+        // Restart a partial board when random placement gets stuck, but cap
+        // the number of restarts so impossible board sizes cannot loop forever.
+        for (int attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
             BattleField field = tryGenerate(size);
             if (field != null) {
                 return field;
             }
         }
+
+        throw new IllegalArgumentException("Could not place the full fleet on a " + size + "x" + size + " board.");
     }
 
     private BattleField tryGenerate(int size) {
