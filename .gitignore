@@ -10,3 +10,5 @@ out/
 # CSV di stato: vengono generati/riscritti automaticamente dal programma
 # ad ogni avvio e ad ogni colpo sparato, non serve tracciarli.
 data/*_stato.csv
+data/games/
+target/

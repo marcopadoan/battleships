@@ -1,91 +1,83 @@
-# Battleship — Phase 1
+# Battleships REST API
 
-A small Java console implementation of the classic Battleship game, built as a school project for the ITTS Computer Science program. Two players take turns firing at each other's 15×15 board. Boards are loaded from CSV files, and missing boards are generated automatically.
+Progetto Java per la gestione di una partita a battaglia navale tramite servizi REST. I campi dei giocatori e lo stato delle partite vengono letti e salvati in file CSV; non viene usato alcun database.
 
-## Features
+## Modello
 
-- Two-player, turn-based console gameplay.
-- Random ship placement when a player's board file is missing.
-- Hit, miss, repeated-shot, sunk-ship, and victory handling.
-- CSV input boards and separate CSV files for the current game state.
-- The opponent's unhit ships are hidden while you take your turn.
+- `Player`: giocatore identificato dal nome e associato al proprio campo.
+- `BattleField`: campo quadrato 15×15 composto da celle.
+- `Cell`: posizione e stato della cella (`A` acqua, `N` nave, `C` colpita, `M` mancata).
+- `GameSession`: identificativo, partecipanti, turno, stato, vincitore e campi della partita.
+- `GameStatus`: stato della partita (`IN_PROGRESS` o `FINISHED`).
 
-Each board contains 16 ships:
+Il flusso di gioco riusa i servizi di validazione CSV e di tiro già presenti nel progetto. Una partita viene creata caricando `data/<nome-giocatore>.csv` per entrambi i partecipanti. I nomi ammessi contengono da 1 a 24 lettere, numeri, trattini o underscore.
 
-| Ships | Length |
-| --- | ---: |
-| 1 | 5 cells |
-| 2 | 4 cells |
-| 3 | 3 cells |
-| 5 | 2 cells |
-| 5 | 1 cell |
+## Avvio
 
-The automatic placement generator keeps ships from touching, including diagonally.
-
-## Requirements
-
-- JDK 17 or later.
-
-## Build and run
-
-Run these commands from the project root so the relative `data/` paths resolve correctly:
+Requisiti: JDK 17+ e Maven 3.8+.
 
 ```bash
-javac -d out src/*.java
-java -cp out Main
+mvn compile exec:java
 ```
 
-The program creates the `data/` directory and generates `giocatore1.csv` or `giocatore2.csv` if either board file is missing. Each generated board is then saved and reused on later launches. In IntelliJ IDEA, set the run configuration's working directory to the project root.
+Il server parte su `http://localhost:8080`; l'API ha prefisso `/api`. Per cambiare porta o cartella dei CSV:
 
-## Gameplay and saved files
+```bash
+PORT=8081 BATTLESHIPS_DATA_DIR=/percorso/ai/dati mvn compile exec:java
+```
 
-Players enter a zero-based row and column (`0`–`14`) for each shot. Invalid numbers and out-of-range coordinates are requested again. Shooting a cell that was already hit or missed does not consume the turn.
+Per impostazione predefinita il server ascolta solo su `127.0.0.1`. Il progetto è una demo didattica senza login: il valore `player` identifica il turno, quindi non va esposto su una rete pubblica.
 
-The source boards are `data/giocatore1.csv` and `data/giocatore2.csv`. During a game, the program writes the boards with hit and miss markers to `data/giocatore1_stato.csv` and `data/giocatore2_stato.csv`. These state files are recreated from the source boards each time the program starts, so a game cannot currently be resumed after exiting. The source boards are not overwritten when they already exist.
+I CSV originali restano in `data/`. Per ogni partita vengono creati `data/games/<id>_player1.csv`, `data/games/<id>_player2.csv` e `data/games/<id>_meta.csv`. I primi due conservano i colpi e le navi; il file dei metadati conserva giocatori, turno, stato e vincitore. Riavviando il server, le partite si possono rileggere dai file.
 
-## CSV format
+## Servizi REST
 
-Each line represents one board row, with one comma-separated symbol per cell. A 15×15 board must have exactly 15 lines and 15 cells per line.
+Tutte le risposte sono JSON. Le risposte riuscite usano la forma `{"status":"ok","data":...}`; gli errori riportano `status`, `error` e `message`.
+
+| Risorsa | Metodo e percorso | Descrizione |
+| --- | --- | --- |
+| Partite | `GET /api/games` | Elenca le partite salvate. |
+| Partite | `POST /api/games` | Crea una partita caricando i CSV dei due giocatori. Risponde `201 Created`. |
+| Partita | `GET /api/games/{id}` | Legge partecipanti, turno, stato e vincitore. |
+| Campi | `GET /api/games/{id}/boards?player={nome}` | Legge i due campi dal punto di vista del giocatore; le navi avversarie non colpite sono nascoste. |
+| Tiro | `POST /api/games/{id}/shots` | Effettua un tiro, aggiorna turno e partita e salva i CSV. |
+
+`POST /api/games` richiede `player1` e `player2`. `POST /api/games/{id}/shots` richiede `player`, `row` e `column`; riga e colonna sono numeri da 0 a 14. Un tiro ripetuto restituisce `REPEATED` e non consuma il turno. Un tiro fuori griglia dà `400`; turno errato o partita finita danno `409`.
+
+## Prova rapida con cURL
+
+Avviare il server in un terminale, poi eseguire le chiamate dalla cartella del progetto. Entrambi i CSV di esempio sono già inclusi.
+
+```bash
+# Crea una partita e conserva l'ID restituito
+GAME=$(curl -s -X POST http://localhost:8080/api/games \
+  -H 'Content-Type: application/json' \
+  -d '{"player1":"giocatore1","player2":"giocatore2"}')
+echo "$GAME"
+ID=$(echo "$GAME" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["id"])')
+
+# Elenco e dettaglio partita
+curl -i http://localhost:8080/api/games
+curl -i "http://localhost:8080/api/games/$ID"
+
+# Campi visti dal giocatore 1 (le navi avversarie non colpite sono oscurate)
+curl -i "http://localhost:8080/api/games/$ID/boards?player=giocatore1"
+
+# Tiro del giocatore di turno
+curl -i -X POST "http://localhost:8080/api/games/$ID/shots" \
+  -H 'Content-Type: application/json' \
+  -d '{"player":"giocatore1","row":0,"column":0}'
+```
+
+Per provare tutti gli endpoint e i casi di errore principali, avviare `scripts/test-api.sh` (richiede `curl`, `python3` e Maven). Lo script usa una cartella temporanea, non modifica i CSV di esempio e termina il server al termine.
+
+## Struttura
 
 ```text
-A,A,A,A,N,N,N,A,A,A,A,A,A,A,A
-A,A,A,A,A,A,A,A,A,A,A,A,A,A,A
-...
+src/main/java/battleships/
+├── BattleshipsServer.java
+├── model/       # modelli, regole e lettura/scrittura CSV dei campi
+├── persistence/ # repository basato su file CSV
+└── rest/        # risorsa REST e mapping JSON
+data/            # campi CSV iniziali dei giocatori
 ```
-
-| Symbol | Meaning |
-| --- | --- |
-| `A` | Water |
-| `N` | Unhit ship |
-| `C` | Hit ship cell |
-| `M` | Missed shot |
-
-The CSV reader checks the board dimensions, fleet composition, ship shape, and ship adjacency. Source boards may contain only `A` and `N` cells.
-
-## Project structure
-
-```text
-├── src/
-│   ├── BattleField.java          # Board model and display
-│   ├── Cell.java                 # One board cell
-│   ├── CellState.java            # Cell states and CSV symbols
-│   ├── GridCsvReader.java        # Reads a board from CSV
-│   ├── GridCsvWriter.java        # Writes a board to CSV
-│   ├── Main.java                 # Entry point and game loop
-│   ├── Player.java               # Player name and board
-│   ├── ShipPlacementService.java # Random fleet placement
-│   └── ShootService.java         # Shot and victory logic
-└── data/
-    ├── giocatore1.csv            # Player 1 source board
-    └── giocatore2.csv            # Player 2 source board
-```
-
-## Current limitations
-
-- Players cannot choose their own ship positions; missing boards are generated randomly.
-- Game progress is reset when the program starts.
-- The console redraws both boards every turn.
-
-## Design notes
-
-The code separates board input/output, game rules, and the game loop into different classes. `CellState` is an enum so cell states are explicit, and `GridCsvReader` uses Java's `Files.lines()` API as a learning exercise. Random placement uses repeated random attempts and stops with an error if it cannot place the fleet after a bounded number of restarts.

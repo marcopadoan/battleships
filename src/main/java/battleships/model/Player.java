@@ -1,3 +1,5 @@
+package battleships.model;
+
 public class Player {
 
     private final String name;

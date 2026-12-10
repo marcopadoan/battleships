@@ -1,3 +1,5 @@
+package battleships.model;
+
 /**
  * Rappresenta i possibili stati di una cella del campo di battaglia
  */

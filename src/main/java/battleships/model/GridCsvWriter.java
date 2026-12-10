@@ -1,6 +1,10 @@
+package battleships.model;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -18,13 +22,18 @@ public class GridCsvWriter {
                         .collect(Collectors.joining(",")))
                 .collect(Collectors.joining(System.lineSeparator()));
 
-        if (csvPath.getParent() != null) {
-            Files.createDirectories(csvPath.getParent());
+        Path target = csvPath.toAbsolutePath().normalize();
+        Files.createDirectories(target.getParent());
+        Path temporaryFile = Files.createTempFile(target.getParent(), "board-", ".tmp");
+        try {
+            Files.writeString(temporaryFile, content, StandardOpenOption.TRUNCATE_EXISTING);
+            try {
+                Files.move(temporaryFile, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temporaryFile, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporaryFile);
         }
-
-        Files.writeString(csvPath, content,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING,
-                StandardOpenOption.WRITE);
     }
 }

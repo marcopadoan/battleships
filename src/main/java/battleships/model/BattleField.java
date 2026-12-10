@@ -1,3 +1,5 @@
+package battleships.model;
+
 /**
  * Modello dati che rappresenta l'intero campo di battaglia come matrice di Cell
  */

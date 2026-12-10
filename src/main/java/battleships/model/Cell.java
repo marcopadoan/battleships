@@ -1,3 +1,5 @@
+package battleships.model;
+
 /**
  * Bean che rappresenta una singola casella del campo di battaglia.
  * Nessuna logica qui dentro: solo stato + getter/setter.
