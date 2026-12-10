@@ -101,4 +101,10 @@ public class ShootService {
         }
         return true;
     }
+
+    /** Controlla se la nave che contiene la cella indicata è stata affondata. */
+    public boolean isShipSunk(BattleField field, int row, int column) {
+        List<Cell> shipCells = getShipCells(field, row, column);
+        return !shipCells.isEmpty() && shipCells.stream().allMatch(cell -> cell.getState() == CellState.HIT);
+    }
 }

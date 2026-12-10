@@ -3,6 +3,8 @@ package battleships.rest;
 import battleships.model.BattleField;
 import battleships.model.CellState;
 import battleships.model.GameSession;
+import battleships.model.GameStatus;
+import battleships.model.ShotResult;
 import battleships.persistence.GameRepository;
 import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
@@ -41,8 +43,7 @@ public final class GameResource {
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     public Response createGame(JsonObject body) {
-        if (body == null || !(body.get("player1") instanceof JsonString)
-                || !(body.get("player2") instanceof JsonString)) {
+        if (body == null || !hasString(body, "player1") || !hasString(body, "player2")) {
             return error(400, "INVALID_REQUEST", "Specificare player1 e player2.");
         }
         try {
@@ -102,12 +103,13 @@ public final class GameResource {
     @Path("{id}/shots")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response shoot(@PathParam("id") String id, JsonObject body) {
-        if (body == null || !(body.get("player") instanceof JsonString)
-                || !(body.get("row") instanceof JsonNumber rowNumber) || !rowNumber.isIntegral()
-                || !(body.get("column") instanceof JsonNumber columnNumber) || !columnNumber.isIntegral()) {
+        if (body == null || !hasString(body, "player") || !hasInteger(body, "row")
+                || !hasInteger(body, "column")) {
             return error(400, "INVALID_REQUEST", "Specificare player, row e column.");
         }
         String player = body.getString("player", "");
+        JsonNumber rowNumber = body.getJsonNumber("row");
+        JsonNumber columnNumber = body.getJsonNumber("column");
         int row;
         int column;
         try {
@@ -117,12 +119,12 @@ public final class GameResource {
             return error(400, "INVALID_REQUEST", "row e column devono essere interi validi.");
         }
         try {
-            String result = REPOSITORY.shoot(id, player, row, column);
+            ShotResult result = REPOSITORY.shoot(id, player, row, column);
             GameSession game = REPOSITORY.find(id);
             JsonObjectBuilder resultData = Json.createObjectBuilder()
-                    .add("result", result)
+                    .add("result", result.name())
                     .add("status", game.getStatus().name())
-                    .add("currentPlayer", game.getStatus().name().equals("FINISHED") ? "" : game.getCurrentPlayer());
+                    .add("currentPlayer", game.getStatus() == GameStatus.FINISHED ? "" : game.getCurrentPlayer());
             if (game.getWinner() != null) resultData.add("winner", game.getWinner());
             return ok(resultData.build());
         } catch (GameRepository.GameNotFoundException e) {
@@ -144,7 +146,7 @@ public final class GameResource {
                 .add("id", game.getId())
                 .add("players", players)
                 .add("status", game.getStatus().name())
-                .add("currentPlayer", game.getStatus().name().equals("FINISHED") ? "" : game.getCurrentPlayer());
+                .add("currentPlayer", game.getStatus() == GameStatus.FINISHED ? "" : game.getCurrentPlayer());
         if (game.getWinner() != null) data.add("winner", game.getWinner());
         return data.build();
     }
@@ -166,6 +168,14 @@ public final class GameResource {
 
     private static Response ok(JsonObject data) {
         return Response.ok(envelope(data), MediaType.APPLICATION_JSON_TYPE).build();
+    }
+
+    private static boolean hasString(JsonObject body, String key) {
+        return body.get(key) instanceof JsonString;
+    }
+
+    private static boolean hasInteger(JsonObject body, String key) {
+        return body.get(key) instanceof JsonNumber number && number.isIntegral();
     }
 
     private static JsonObject envelope(JsonObject data) {

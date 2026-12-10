@@ -8,6 +8,7 @@ import battleships.model.GameStatus;
 import battleships.model.GridCsvReader;
 import battleships.model.GridCsvWriter;
 import battleships.model.ShootService;
+import battleships.model.ShotResult;
 
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -89,7 +90,7 @@ public final class GameRepository {
         return games;
     }
 
-    public synchronized String shoot(String id, String player, int row, int column) throws IOException {
+    public synchronized ShotResult shoot(String id, String player, int row, int column) throws IOException {
         GameSession game = find(id);
         if (game == null) throw new GameNotFoundException();
         if (game.getStatus() == GameStatus.FINISHED) {
@@ -107,19 +108,19 @@ public final class GameRepository {
         }
 
         CellState previous = target.getCell(row, column).getState();
-        if (previous == CellState.HIT || previous == CellState.MISSED) return "REPEATED";
+        if (previous == CellState.HIT || previous == CellState.MISSED) return ShotResult.REPEATED;
         shootService.shoot(target, row, column);
 
         if (shootService.allShipsSunk(target)) {
             game.finish(player);
             save(game);
-            return "ALL_DOWN";
+            return ShotResult.ALL_DOWN;
         }
-        boolean sunk = previous == CellState.SHIP && isShipSunk(target, row, column);
+        boolean sunk = previous == CellState.SHIP && shootService.isShipSunk(target, row, column);
         game.setCurrentPlayer(game.opponentFor(player));
         save(game);
-        if (previous == CellState.WATER) return "MISSED";
-        return sunk ? "SUNK" : "HIT";
+        if (previous == CellState.WATER) return ShotResult.MISSED;
+        return sunk ? ShotResult.SUNK : ShotResult.HIT;
     }
 
     public synchronized void save(GameSession game) throws IOException {
@@ -148,31 +149,6 @@ public final class GameRepository {
             }
         }
         return field;
-    }
-
-    private boolean isShipSunk(BattleField field, int row, int column) {
-        boolean horizontal = true;
-        int left = column - 1;
-        while (left >= 0 && isHitOrShip(field.getCell(row, left).getState())) left--;
-        int right = column + 1;
-        while (right < field.getSize() && isHitOrShip(field.getCell(row, right).getState())) right++;
-        int horizontalLength = right - left - 1;
-        if (horizontalLength > 1) {
-            for (int col = left + 1; col < right; col++) horizontal &= field.getCell(row, col).getState() == CellState.HIT;
-            return horizontal;
-        }
-        int top = row - 1;
-        while (top >= 0 && isHitOrShip(field.getCell(top, column).getState())) top--;
-        int bottom = row + 1;
-        while (bottom < field.getSize() && isHitOrShip(field.getCell(bottom, column).getState())) bottom++;
-        for (int r = top + 1; r < bottom; r++) {
-            if (field.getCell(r, column).getState() != CellState.HIT) return false;
-        }
-        return true;
-    }
-
-    private boolean isHitOrShip(CellState state) {
-        return state == CellState.HIT || state == CellState.SHIP;
     }
 
     private Path boardPath(String id, String suffix) {
